@@ -765,9 +765,38 @@ function restoreThreadsScroll() {
     threadsUnlockedElements = [];
 }
 
+// A modal comes with a backdrop: an empty, fixed, viewport-sized element next to one of the dialog's ancestors, inside
+// the layer the page creates for the modal. Left alone it keeps the page dimmed and swallows every click and tap.
+export function getThreadsDialogBackdrops(dialog) {
+    let layer = getOverlayRoot(dialog);
+    return Array.from(layer.querySelectorAll('div')).filter(element =>
+        !dialog.contains(element)
+        && !element.contains(dialog)
+        && element.children.length === 0
+        && !hasContent(element)
+        && window.getComputedStyle(element).position === 'fixed');
+}
+
+let threadsHiddenBackdrops = [];
+
+// The page normally unmounts the backdrops together with their dialog; give back the ones it kept for later use.
+function restoreThreadsBackdrops() {
+    threadsHiddenBackdrops = threadsHiddenBackdrops.filter(({dialog, backdrop}) => {
+        if (dialog.isConnected) return true;
+        backdrop.style.removeProperty('display');
+        backdrop.removeAttribute(THREADS_HIDDEN_ATTRIBUTE);
+        return false;
+    });
+}
+
 // Hide rather than remove: the nodes belong to the page's React tree, which fails when it later unmounts nodes that
 // are gone.
 function hideThreadsDialog(dialog) {
+    for (let backdrop of getThreadsDialogBackdrops(dialog)) {
+        backdrop.style.setProperty('display', 'none', 'important');
+        backdrop.setAttribute(THREADS_HIDDEN_ATTRIBUTE, 'true');
+        threadsHiddenBackdrops.push({dialog, backdrop});
+    }
     dialog.style.setProperty('display', 'none', 'important');
     dialog.setAttribute(THREADS_HIDDEN_ATTRIBUTE, 'true');
     threadsHiddenDialogs.push(dialog);
@@ -815,6 +844,7 @@ async function removeThreadsLogin() {
     for (let dialog of getThreadsLoginDialogs()) {
         closeThreadsDialog(dialog);
     }
+    restoreThreadsBackdrops();
     restoreThreadsScroll();
     if (threadsUnlockPending && threadsHiddenDialogs.length > 0) unlockThreadsScroll();
 }

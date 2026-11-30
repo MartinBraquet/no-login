@@ -403,7 +403,8 @@ describe("Threads", function () {
     }
 
     function wrapInLayer(html) {
-        return `<div class="layer"><div>${html}</div></div>`;
+        // The layer the page creates for a modal: its backdrop, the dialog, and empty placeholders.
+        return `<div class="layer"><div><div><div class="backdrop" style="position: fixed;"></div><div><div>${html}</div></div><div><div></div></div></div></div><div></div></div>`;
     }
 
     it("recognises the sign-up and app-upsell dialogs but not the cookie dialog nor the media viewer", function () {
@@ -461,7 +462,10 @@ describe("Threads", function () {
 
         await checkForLogins();
         const upsell = document.getElementById('upsell');
+        const backdrop = document.querySelector('.backdrop');
         expect(upsell.style.display).toBe('none');
+        // The backdrop would otherwise keep the page dimmed and swallow the clicks
+        expect(backdrop.style.display).toBe('none');
         expect(keys).toEqual([]);
         expect(wrapper.style.position).toBe('relative');
         expect(wrapper.style.getPropertyPriority('position')).toBe('important');
@@ -476,6 +480,7 @@ describe("Threads", function () {
         // Once the page drops the dialog itself, it gets back control of its container
         upsell.remove();
         await checkForLogins();
+        expect(backdrop.style.display).toBe('');
         expect(wrapper.style.position).toBe('fixed');
         expect(wrapper.style.left).toBe('0px');
     });
@@ -490,6 +495,7 @@ describe("Threads", function () {
         }
         expect(keys.length).toBe(5);
         expect(document.getElementById('signup').style.display).toBe('none');
+        expect(document.querySelector('.backdrop').style.display).toBe('none');
         expect(document.querySelector('[role="main"]')).not.toBeNull();
     });
 
@@ -501,6 +507,7 @@ describe("Threads", function () {
         for (let i = 0; i < 8; i++) await checkForLogins();
         expect(events).toEqual([]);
         for (let id of ['cookies', 'viewer']) expect(document.getElementById(id)).not.toBeNull();
+        for (let backdrop of document.querySelectorAll('.backdrop')) expect(backdrop.style.display).toBe('');
         expect(document.querySelector('[role="menu"]')).not.toBeNull();
     });
 
