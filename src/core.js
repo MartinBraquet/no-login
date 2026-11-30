@@ -670,6 +670,155 @@ async function removeTwitterLogin() {
     }
 }
 
+// Threads (logged out) shows its login walls as `[role="dialog"][aria-modal="true"]` overlays. Their text is translated
+// (and varies between visits) and their class names are obfuscated, so they are recognised by structure only:
+// - sign-up modals (after clicking Follow, Like, Reply, Repost...): the "Continue with Instagram" button, whose icon is
+//   labelled with the brand name "Instagram" in every language;
+// - the mobile "Open Threads" app upsell (shown on page load, while scrolling and on top of the media viewer): no links
+//   nor media at all, just the app logo (a css-img sprite) and the "Open Threads" button that the page marks with
+//   data-visualcompletion="ignore".
+// The cookie consent dialog (it has links), the media viewer (it has images) and the post / share menus (menu items)
+// never match.
+const THREADS_HIDDEN_ATTRIBUTE = 'data-no-login-hidden';
+
+export function isThreadsSignupDialog(dialog) {
+    return !!dialog.querySelector('[role="button"] [aria-label="Instagram"]');
+}
+
+export function isThreadsAppUpsellDialog(dialog) {
+    if (dialog.querySelector('a[href], img, video, canvas, input, textarea, form, [role="dialog"], [role="menu"], [role="menuitem"], [role="link"]')) return false;
+    return !!dialog.querySelector('[data-visualcompletion="ignore"] [role="button"]')
+        && !!dialog.querySelector('i[data-visualcompletion="css-img"]');
+}
+
+export function getThreadsLoginDialogs() {
+    return Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([' + THREADS_HIDDEN_ATTRIBUTE + '])'))
+        .filter(dialog => isThreadsSignupDialog(dialog) || isThreadsAppUpsellDialog(dialog));
+}
+
+// Visible text of an element, leaving out the <title> of its svg icons.
+function textOutsideSvg(element) {
+    let text = '';
+    let walker = document.createTreeWalker(element, 4 /* NodeFilter.SHOW_TEXT */);
+    while (walker.nextNode()) {
+        if (!walker.currentNode.parentElement.closest('svg')) text += walker.currentNode.nodeValue;
+    }
+    return text.trim();
+}
+
+// The dialogs' own close button, when they have one, is a button with an icon and no text.
+export function getThreadsDialogCloseButton(dialog) {
+    return Array.from(dialog.querySelectorAll('[role="button"]')).find(button =>
+        button.getAttribute('aria-disabled') !== 'true'
+        && button.querySelector('svg')
+        && !textOutsideSvg(button)) || null;
+}
+
+// While a modal is open, Threads freezes the page by turning its main container into a fixed, viewport-sized box that
+// scrolls internally (window.scrollY drops to 0 and the document stops scrolling). The page only undoes this when its
+// own modal closes, so after hiding a modal that has no way to be closed, unfreeze the container by hand.
+const THREADS_UNLOCK_STYLES = {position: 'relative', height: 'auto', overflow: 'visible'};
+let threadsHiddenDialogs = [];
+let threadsUnlockedElements = [];
+let threadsUnlockPending = false;
+
+export function getThreadsScrollLockedElements() {
+    return Array.from(document.querySelectorAll('body div')).filter(element =>
+        !element.closest('[role="dialog"]')
+        && window.getComputedStyle(element).position === 'fixed'
+        && element.scrollHeight > element.clientHeight + 100
+        && hasContent(element));
+}
+
+function unlockThreadsScroll() {
+    // Unneeded if the document scrolls, and wrong while another modal of the page (e.g. the media viewer) is open
+    if (document.documentElement.scrollHeight > window.innerHeight + 1) return;
+    if (document.querySelector('[role="dialog"][aria-modal="true"]:not([' + THREADS_HIDDEN_ATTRIBUTE + '])')) return;
+    // Scanning the page is costly, so do it once per hidden dialog
+    threadsUnlockPending = false;
+    for (let element of getThreadsScrollLockedElements()) {
+        let scrollTop = element.scrollTop;
+        let saved = {};
+        for (let [property, value] of Object.entries(THREADS_UNLOCK_STYLES)) {
+            saved[property] = [element.style.getPropertyValue(property), element.style.getPropertyPriority(property)];
+            element.style.setProperty(property, value, 'important');
+        }
+        // The frozen page is also hidden from assistive technologies. Not restored later: the page removes it itself
+        // when its modal closes.
+        element.removeAttribute('aria-hidden');
+        threadsUnlockedElements.push({element, saved});
+        window.scrollTo(0, scrollTop);
+        log("Unlocked threads page scrolling: " + getAttributes(element));
+    }
+}
+
+// Once the page has dropped the hidden dialogs itself, give the page back control of its scrolling.
+function restoreThreadsScroll() {
+    threadsHiddenDialogs = threadsHiddenDialogs.filter(dialog => dialog.isConnected);
+    if (threadsHiddenDialogs.length > 0 || threadsUnlockedElements.length === 0) return;
+    for (let {element, saved} of threadsUnlockedElements) {
+        for (let [property, [value, priority]] of Object.entries(saved)) {
+            if (value) element.style.setProperty(property, value, priority);
+            else element.style.removeProperty(property);
+        }
+    }
+    threadsUnlockedElements = [];
+}
+
+// Hide rather than remove: the nodes belong to the page's React tree, which fails when it later unmounts nodes that
+// are gone.
+function hideThreadsDialog(dialog) {
+    dialog.style.setProperty('display', 'none', 'important');
+    dialog.setAttribute(THREADS_HIDDEN_ATTRIBUTE, 'true');
+    threadsHiddenDialogs.push(dialog);
+    threadsUnlockPending = true;
+    log("Hid threads login dialog: " + getAttributes(dialog));
+}
+
+const THREADS_CLOSE_ATTEMPTS = 5;
+let threadsDialogAttempts = new WeakMap();
+
+// Close a dialog the way a user would, so that the page restores its own state: its close button if it has one,
+// otherwise the Escape key (the desktop sign-up modals have no close button but close on Escape). Dialogs that cannot
+// be closed (the app upsell without close button), or that are still there after a few polls, are hidden instead.
+function closeThreadsDialog(dialog) {
+    let attempts = threadsDialogAttempts.get(dialog) || 0;
+    threadsDialogAttempts.set(dialog, attempts + 1);
+    if (attempts === 0) incrementSkipCounter();
+
+    if (attempts < THREADS_CLOSE_ATTEMPTS) {
+        let close_button = getThreadsDialogCloseButton(dialog);
+        if (close_button) {
+            log("Closing threads login dialog: " + getAttributes(close_button));
+            close_button.click();
+            return;
+        }
+        if (isThreadsSignupDialog(dialog)) {
+            if (attempts === 0) log("Closing threads login dialog with Escape: " + getAttributes(dialog));
+            let target = dialog.contains(document.activeElement) ? document.activeElement : dialog;
+            for (let type of ['keydown', 'keyup']) {
+                target.dispatchEvent(new window.KeyboardEvent(type, {
+                    key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true,
+                }));
+            }
+            return;
+        }
+    }
+    hideThreadsDialog(dialog);
+}
+
+async function removeThreadsLogin() {
+    if (!window.location.href.includes('threads.com') && !window.location.href.includes('threads.net')) return;
+    let wanted = await readLocalStorage('threadsWanted');
+    if (!wanted) return;
+
+    for (let dialog of getThreadsLoginDialogs()) {
+        closeThreadsDialog(dialog);
+    }
+    restoreThreadsScroll();
+    if (threadsUnlockPending && threadsHiddenDialogs.length > 0) unlockThreadsScroll();
+}
+
 async function removeTumblrLogin() {
     if (!window.location.href.includes('tumblr.com')) return;
     let wanted = await readLocalStorage('tumblrWanted');
@@ -703,6 +852,7 @@ export async function checkForLogins() {
         await removeFacebookLogin();
         await removeInstagramLogin();
         await removeTwitterLogin();
+        await removeThreadsLogin();
         await removeTumblrLogin();
     }
 }

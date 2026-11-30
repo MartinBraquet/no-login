@@ -1,7 +1,7 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Fix Facebook post pages going blank after the login popup was closed (#9). Instagram: open posts in the same tab when clicked from a profile (the login-gated modal was not usable), and stop the login redirect from looping (#4). X: clicking a photo now shows it full size instead of the login card, and the login card is closed automatically."
+      "en-US": "Add support for Threads (#11): the \"Open Threads\" app pop-up on mobile is dismissed so that the page keeps scrolling and loading posts, and the sign-up pop-ups shown after clicking Follow, Like, Reply or Repost are closed automatically. Threads can be switched off in the add-on's menu."
     }
   }
 }

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  * */
 
-import {checkForLogins, getAttributes, getOverlayRoot, getInstagramRedirectTarget, isInstagramPostLink, onInstagramClick, onTwitterClick, onTwitterKeydown, getTwitterOriginalImageUrl} from '../src/core.js';
+import {checkForLogins, getAttributes, getOverlayRoot, getInstagramRedirectTarget, isInstagramPostLink, onInstagramClick, onTwitterClick, onTwitterKeydown, getTwitterOriginalImageUrl, getThreadsLoginDialogs, getThreadsDialogCloseButton} from '../src/core.js';
 import {expect} from 'expect';
 import {JSDOM} from "jsdom";
 import {Dictionary} from "./mocked";
@@ -327,5 +327,190 @@ describe("X / Twitter", function () {
         document.getElementById('close').addEventListener('click', () => clicked = true);
         await checkForLogins();
         expect(clicked).toBe(true);
+    });
+});
+
+describe("Threads", function () {
+    // Markup trimmed from the live logged-out pages (class names, svg paths and styles removed).
+    const signupDialog = `
+        <div aria-modal="true" role="dialog" id="signup"><div class="backdrop"></div><div><div><div aria-hidden="false">
+            <div><svg aria-label="Like" role="img" viewBox="0 0 41 40"><title>Like</title></svg></div>
+            <div><span dir="auto">Like this? You’ll love Threads.</span></div>
+            <div><span dir="auto">Sign up to like, reply and more.</span></div>
+            <div role="button" tabindex="0"><i data-visualcompletion="css-img" aria-label="Instagram" role="img"></i>
+                <div><span dir="auto">Continue with Instagram</span></div>
+                <div><span><svg role="img" title="Log in"><title>Log in</title></svg></span></div></div>
+        </div></div></div></div>`;
+    // Mobile variant of the same modal: it has a close button and a "Log in with username instead" link.
+    const mobileSignupDialog = `
+        <div aria-modal="true" role="dialog" id="signup"><div><div><div aria-hidden="false"><div>
+            <div role="button" tabindex="0" id="close"><div><svg role="img" title="Close button"><title>Close button</title></svg></div></div>
+            <div><div aria-label="Threads" role="img"><svg aria-label="Threads" role="img"></svg></div><span dir="auto">Like this? You’ll love Threads.</span></div>
+            <div data-visualcompletion="ignore"><div aria-label="Open Threads" role="button" tabindex="0" id="open"><i data-visualcompletion="css-img" aria-label="Threads" role="img"></i><span dir="auto">Open Threads</span></div></div>
+            <div role="button" tabindex="0" id="instagram"><i data-visualcompletion="css-img" aria-label="Instagram" role="img"></i><span dir="auto">Continue with Instagram</span></div>
+            <div><span dir="auto"><a href="/login?show_choice_screen=false&amp;variant=username" role="link">Log in with username instead</a></span></div>
+        </div></div></div></div></div>`;
+    const appUpsellDialog = (withClose) => `
+        <div aria-modal="true" role="dialog" id="upsell"><div class="backdrop"></div><div><div><div aria-hidden="false">
+            ${withClose ? '<div><div role="button" tabindex="0" id="close"><span><svg role="img" title="Fermer"><title>Fermer</title></svg></span></div></div>' : ''}
+            <div><div><div><i data-visualcompletion="css-img" style="background-image: url(https://static.cdninstagram.com/rsrc.php/x.webp)"></i></div>
+                <span dir="auto">Publiez un thread sur Threads</span><span dir="auto">Il y a encore plus de choses à faire dans l’application.</span></div>
+                <div><div data-visualcompletion="ignore"><div role="button" tabindex="0" id="open"><div>Ouvrir Threads</div></div></div></div></div>
+        </div></div></div></div>`;
+    const cookieDialog = `
+        <div aria-modal="true" role="dialog" id="cookies"><div></div><div><div><div aria-hidden="false">
+            <span dir="auto">Allow the use of cookies from Threads by Instagram on this browser?</span>
+            <span dir="auto">See our <a href="https://help.instagram.com/1896641480634370/" role="link">Cookies Policy</a>.</span>
+            <div role="button" tabindex="0"><div>Learn more</div></div>
+            <div role="button" tabindex="0"><div><svg role="img" title="Learn more"><title>Learn more</title></svg></div></div>
+            <div role="button" tabindex="0" id="allow"><div>Allow all cookies</div></div>
+            <div role="button" tabindex="0" id="decline"><div>Decline optional cookies</div></div>
+        </div></div></div></div>`;
+    const mediaViewer = `
+        <div aria-modal="true" role="dialog" id="viewer"><div><div role="dialog" data-pressable-container="true">
+            <div><div role="button" tabindex="0" id="viewerClose"><span><svg role="img" title="Close"><title>Close</title></svg></span></div></div>
+            <div><img alt="" src="https://scontent.cdninstagram.com/a.jpg"><img alt="" src="https://scontent.cdninstagram.com/b.jpg"></div>
+            <div><div aria-disabled="true" role="button" tabindex="-1"><svg role="img" title="Back"><title>Back</title></svg></div></div>
+            <div><div role="button" tabindex="0"><svg role="img" title="Continue"><title>Continue</title></svg></div></div>
+        </div></div></div>`;
+    const page = `<div id="barcelona-page-layout"><div role="main"><div><a href="/@zuck/post/DfihFPxkaZ1">post</a> Some post text</div></div></div>`;
+
+    beforeEach(() => {
+        const dom = new JSDOM("<!doctype html><html><body></body></html>", {url: "https://www.threads.com/@zuck"});
+        global.window = dom.window;
+        global.document = dom.window.document;
+        Object.defineProperty(global, 'navigator', {value: dom.window.navigator, configurable: true, writable: true});
+        global.browser = {
+            storage: {local: new Dictionary()},
+            runtime: {
+                sendMessage: function (data, callback) {
+                    if (data.message === "is_active_tab") callback({isActiveTab: true});
+                }
+            }
+        };
+    });
+
+    afterEach(() => {
+        global.window.close();
+        delete global.window;
+        delete global.document;
+        delete global.navigator;
+    });
+
+    function load(htmlString) {
+        const doc = new window.DOMParser().parseFromString(htmlString, 'text/html');
+        while (doc.body.firstChild) document.body.appendChild(doc.body.firstChild);
+    }
+
+    function wrapInLayer(html) {
+        return `<div class="layer"><div>${html}</div></div>`;
+    }
+
+    it("recognises the sign-up and app-upsell dialogs but not the cookie dialog nor the media viewer", function () {
+        load(page + wrapInLayer(cookieDialog) + wrapInLayer(mediaViewer) + wrapInLayer(signupDialog) + wrapInLayer(appUpsellDialog(false)));
+        expect(getThreadsLoginDialogs().map(d => d.id)).toEqual(['signup', 'upsell']);
+        document.getElementById('signup').remove();
+        load(wrapInLayer(mobileSignupDialog));
+        expect(getThreadsLoginDialogs().map(d => d.id)).toEqual(['upsell', 'signup']);
+    });
+
+    it("finds the icon-only close button", function () {
+        load(mobileSignupDialog + appUpsellDialog(true).replace('id="close"', 'id="close2"'));
+        expect(getThreadsDialogCloseButton(document.getElementById('signup')).id).toBe('close');
+        expect(getThreadsDialogCloseButton(document.getElementById('upsell')).id).toBe('close2');
+        document.body.innerHTML = '';
+        load(signupDialog + mediaViewer);
+        expect(getThreadsDialogCloseButton(document.getElementById('signup'))).toBeNull();
+        expect(getThreadsDialogCloseButton(document.getElementById('viewer')).id).toBe('viewerClose');
+    });
+
+    it("closes the mobile app upsell through its close button", async function () {
+        load(page + wrapInLayer(appUpsellDialog(true)));
+        let clicked = [];
+        document.getElementById('close').addEventListener('click', () => clicked.push('close'));
+        document.getElementById('open').addEventListener('click', () => clicked.push('open'));
+        await checkForLogins();
+        expect(clicked).toEqual(['close']);
+    });
+
+    it("closes the desktop sign-up modal with the Escape key", async function () {
+        load(page + wrapInLayer(signupDialog));
+        let keys = [], clicked = [];
+        document.addEventListener('keydown', e => {
+            keys.push(e.key);
+            document.getElementById('signup').remove();
+        });
+        document.addEventListener('click', e => clicked.push(e.target));
+        await checkForLogins();
+        expect(keys).toEqual(['Escape']);
+        expect(clicked).toEqual([]);
+        expect(document.getElementById('signup')).toBeNull();
+        expect(document.querySelector('[role="main"]')).not.toBeNull();
+    });
+
+    it("hides the app upsell that cannot be closed and unfreezes the page behind it", async function () {
+        // While the modal is up, the page container is a fixed, viewport-sized box scrolled internally.
+        load(`<div id="wrapper" style="position: fixed; left: 0px;" aria-hidden="true">${page}</div>` + wrapInLayer(appUpsellDialog(false)));
+        const wrapper = document.getElementById('wrapper');
+        Object.defineProperty(wrapper, 'scrollHeight', {value: 8896});
+        Object.defineProperty(wrapper, 'clientHeight', {value: 814});
+        wrapper.scrollTop = 600;
+        let scrolledTo = [], keys = [];
+        window.scrollTo = (x, y) => scrolledTo.push(y);
+        document.addEventListener('keydown', e => keys.push(e.key));
+
+        await checkForLogins();
+        const upsell = document.getElementById('upsell');
+        expect(upsell.style.display).toBe('none');
+        expect(keys).toEqual([]);
+        expect(wrapper.style.position).toBe('relative');
+        expect(wrapper.style.getPropertyPriority('position')).toBe('important');
+        expect(scrolledTo).toEqual([600]);
+        expect(wrapper.hasAttribute('aria-hidden')).toBe(false);
+        expect(document.querySelector('[role="main"]').textContent).toContain('Some post text');
+
+        // Hidden dialogs are not handled again
+        await checkForLogins();
+        expect(getThreadsLoginDialogs()).toEqual([]);
+
+        // Once the page drops the dialog itself, it gets back control of its container
+        upsell.remove();
+        await checkForLogins();
+        expect(wrapper.style.position).toBe('fixed');
+        expect(wrapper.style.left).toBe('0px');
+    });
+
+    it("hides a sign-up modal that does not close on Escape", async function () {
+        load(page + wrapInLayer(signupDialog));
+        let keys = [];
+        document.addEventListener('keydown', e => keys.push(e.key));
+        for (let i = 0; i < 6; i++) {
+            expect(document.getElementById('signup').style.display).toBe('');
+            await checkForLogins();
+        }
+        expect(keys.length).toBe(5);
+        expect(document.getElementById('signup').style.display).toBe('none');
+        expect(document.querySelector('[role="main"]')).not.toBeNull();
+    });
+
+    it("leaves the cookie dialog, the media viewer and menus alone", async function () {
+        load(page + wrapInLayer(cookieDialog) + wrapInLayer(mediaViewer) +
+            '<div role="menu"><div role="menuitem">Copy link</div></div>');
+        let events = [];
+        for (let type of ['click', 'keydown']) document.addEventListener(type, e => events.push(type), true);
+        for (let i = 0; i < 8; i++) await checkForLogins();
+        expect(events).toEqual([]);
+        for (let id of ['cookies', 'viewer']) expect(document.getElementById(id)).not.toBeNull();
+        expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    });
+
+    it("does nothing when disabled in the options", async function () {
+        // The Dictionary mock hands a Map to the callback, which readStorage cannot index, so stub the read.
+        browser.storage.local.get = (keys, callback) => callback({threadsWanted: false});
+        load(page + wrapInLayer(appUpsellDialog(true)));
+        let clicked = false;
+        document.getElementById('close').addEventListener('click', () => clicked = true);
+        await checkForLogins();
+        expect(clicked).toBe(false);
     });
 });

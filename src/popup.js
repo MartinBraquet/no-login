@@ -51,6 +51,7 @@ document.addEventListener('DOMContentLoaded', function () {
     setElementAndListener("facebookWanted", "checked");
     setElementAndListener("instagramWanted", "checked");
     setElementAndListener("linkedinWanted", "checked");
+    setElementAndListener("threadsWanted", "checked");
     setElementAndListener("tumblrWanted", "checked");
     setElementAndListener("twitterWanted", "checked");
     document.getElementById("restoreDefaults").addEventListener('click', restoreDefaults);

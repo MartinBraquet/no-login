@@ -16,6 +16,7 @@ Currently supported websites:
 - Instagram
 - Facebook
 - X (Twitter)
+- Threads
 
 
 Note that the add-on is in its early phase; please submit a review for any issue or feature request.

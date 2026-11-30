@@ -4,6 +4,8 @@ Currently supported websites:
 - LinkedIn
 - Instagram
 - Facebook
+- X (Twitter)
+- Threads
 
 Works on both desktop and mobile.
 

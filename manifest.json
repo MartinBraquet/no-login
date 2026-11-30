@@ -1,6 +1,6 @@
 {
   "name": "No Login",
-  "version": "1.21",
+  "version": "1.22",
   "manifest_version": 3,
   "description": "Access social media websites without logging in",
   "permissions": [
@@ -13,7 +13,9 @@
     "*://*.facebook.com/*",
     "*://*.instagram.com/*",
     "*://*.x.com/*",
-    "*://*.twitter.com/*"
+    "*://*.twitter.com/*",
+    "*://*.threads.com/*",
+    "*://*.threads.net/*"
   ],
   "action": {
     "default_popup": "src/popup.html",
@@ -33,7 +35,9 @@
         "*://*.facebook.com/*",
         "*://*.instagram.com/*",
         "*://*.x.com/*",
-        "*://*.twitter.com/*"
+        "*://*.twitter.com/*",
+        "*://*.threads.com/*",
+        "*://*.threads.net/*"
       ],
       "js": [
         "dist/content.bundle.js"

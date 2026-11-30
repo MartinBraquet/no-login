@@ -3,6 +3,7 @@ export const defaultOptions = {
     facebookWanted: true,
     instagramWanted: true,
     linkedinWanted: true,
+    threadsWanted: true,
     tumblrWanted: false,
     twitterWanted: true,
 }
