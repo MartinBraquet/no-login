@@ -9,3 +9,4 @@ coverage/
 /.amo-upload-uuid
 scripts/out/
 __pycache__/
+/store/screenshots/
