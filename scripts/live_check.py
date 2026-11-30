@@ -28,8 +28,9 @@ def build_xpi():
     with zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as z:
         for rel in ["manifest.json", "src/popup.html", "dist/background.bundle.js", "dist/content.bundle.js", "dist/popup.bundle.js", "dist/utils.bundle.js"]:
             z.write(os.path.join(REPO, rel), rel)
-        for f in os.listdir(os.path.join(REPO, "images")):
-            z.write(os.path.join(REPO, "images", f), "images/" + f)
+        for f in os.listdir(os.path.join(REPO, "store", "icon")):
+            if f.startswith("icon-") and f.endswith(".png"):
+                z.write(os.path.join(REPO, "store", "icon", f), "store/icon/" + f)
     return str(xpi)
 
 opts = Options()

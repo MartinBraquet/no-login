@@ -1,7 +1,7 @@
 {
   "version": {
     "release_notes": {
-      "en-US": "Add support for Threads (#11): the \"Open Threads\" app pop-up on mobile is dismissed so that the page keeps scrolling and loading posts, and the sign-up pop-ups shown after clicking Follow, Like, Reply or Repost are closed automatically. Threads can be switched off in the add-on's menu."
+      "en-US": "Threads on mobile: the page no longer stays dimmed and unresponsive after the \"Open Threads\" app pop-up comes back while scrolling. New add-on icon."
     }
   }
 }

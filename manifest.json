@@ -1,6 +1,6 @@
 {
   "name": "No Login",
-  "version": "1.22",
+  "version": "1.23",
   "manifest_version": 3,
   "description": "Access social media websites without logging in",
   "permissions": [
@@ -20,9 +20,11 @@
   "action": {
     "default_popup": "src/popup.html",
     "default_icon": {
-      "16": "images/icon16.png",
-      "48": "images/icon48.png",
-      "128": "images/icon128.png"
+      "16": "store/icon/icon-16.png",
+      "32": "store/icon/icon-32.png",
+      "48": "store/icon/icon-48.png",
+      "64": "store/icon/icon-64.png",
+      "128": "store/icon/icon-128.png"
     }
   },
   "background": {
@@ -45,9 +47,11 @@
     }
   ],
   "icons": {
-    "16": "images/icon16.png",
-    "48": "images/icon48.png",
-    "128": "images/icon128.png"
+    "16": "store/icon/icon-16.png",
+    "32": "store/icon/icon-32.png",
+    "48": "store/icon/icon-48.png",
+    "64": "store/icon/icon-64.png",
+    "128": "store/icon/icon-128.png"
   },
   "browser_specific_settings": {
     "gecko": {
